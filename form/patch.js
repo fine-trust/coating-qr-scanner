@@ -36,7 +36,7 @@ window.addEventListener("message", (event) => {
 });
 
 const btn = document.getElementById("btn");`],
-  // 写真からの読み取り：大きさと切り出しを変えながら試す（バージョン26で追加）
+  // 写真からの読み取り：大きさと切り出しを変えながら試す（バージョン26で追加、27で高速化）
   [
 `const html5QrCode = new Html5Qrcode("reader");`,
 `const html5QrCode = new Html5Qrcode("reader");
@@ -58,9 +58,10 @@ async function readPhoto(file) {
         const ctx = canvas.getContext("2d");
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(img, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        // toBlob はフォームの中では1回に約1秒待たされるため使わない
+        const bytes = Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (c) => c.charCodeAt(0));
         try {
-          return await html5QrCode.scanFileV2(new File([blob], "qr.png", { type: "image/png" }), true);
+          return await html5QrCode.scanFileV2(new File([bytes], "qr.png", { type: "image/png" }), true);
         } catch (e) { /* 次の大きさで試す */ }
       }
     }
