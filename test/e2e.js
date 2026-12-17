@@ -17,7 +17,7 @@ async function env(video,perm){const b=await chromium.launch({executablePath:'C:
   if(u.startsWith(SCANNER_URL)){const f=u.slice(SCANNER_URL.length)||'index.html';const p=path.join(D,'docs',f);return fs.existsSync(p)?r.fulfill({path:p}):r.fulfill({status:404})}
   return r.abort()});
  const pg=await c.newPage();const errs=[];c.on('page',p=>p.on('pageerror',e=>errs.push(e.message)));pg.on('pageerror',e=>errs.push(e.message));
- await pg.goto('https://script.google.com/exec');const f=pg.frameLocator('iframe').frameLocator('iframe');await f.locator('#btn').waitFor();const fr=pg.frames().find(x=>x.url()===UC+'/panel');return {b,c,pg,f,fr,errs}}
+ await pg.goto('https://script.google.com/exec');const f=pg.frameLocator('iframe').frameLocator('iframe');await f.locator('#btn').waitFor();await pg.waitForLoadState('load');const fr=pg.frames().find(x=>x.url()===UC+'/panel');await fr.waitForLoadState('load');return {b,c,pg,f,fr,errs}}
 let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log((v?'OK ':'NG ')+n+' '+x)};
 (async()=>{y4m(GOOD,S+'/good.y4m');y4m(BAD,S+'/bad.y4m');await Q.toFile(S+'/photo.png',GOOD,{width:700});
  {const {b,c,pg,f,fr,errs}=await env(S+'/good.y4m',true);

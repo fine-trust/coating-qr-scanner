@@ -36,6 +36,42 @@ window.addEventListener("message", (event) => {
 });
 
 const btn = document.getElementById("btn");`],
+  // 写真からの読み取り：大きさと切り出しを変えながら試す（バージョン26で追加）
+  [
+`const html5QrCode = new Html5Qrcode("reader");`,
+`const html5QrCode = new Html5Qrcode("reader");
+// スマホの写真は大きすぎて読めないことがあるため、縮小と切り出しを変えながら読めるまで試す
+async function readPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight;
+    for (const crop of [1, 0.6, 0.35]) {
+      for (const size of [1000, 600, 400, 1600]) {
+        const sw = w * crop, sh = h * crop;
+        const rate = Math.min(1, size / Math.max(sw, sh));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(sw * rate);
+        canvas.height = Math.round(sh * rate);
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        try {
+          return await html5QrCode.scanFileV2(new File([blob], "qr.png", { type: "image/png" }), true);
+        } catch (e) { /* 次の大きさで試す */ }
+      }
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  return html5QrCode.scanFileV2(file, true);
+}`],
+  [
+`const result = await html5QrCode.scanFileV2(file, true);`,
+`const result = await readPhoto(file);`],
 ];
 
 function applyPatch(source) {
