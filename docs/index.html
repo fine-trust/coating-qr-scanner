@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>QRコード読み取り</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; text-align: center; background: #111; color: #fff; }
+  h1 { font-size: 18px; margin: 14px 0; }
+  #reader { width: 100%; max-width: 480px; min-height: 240px; margin: auto; }
+  #message { font-size: 17px; line-height: 1.6; padding: 12px 16px; white-space: pre-line; }
+  #message.ok { color: #7ee29a; font-size: 22px; }
+  #message.ng { color: #ffb4ab; }
+  button { width: 90%; max-width: 440px; padding: 14px; margin: 6px; font-size: 17px; border: 0; border-radius: 6px; }
+  #retry { background: #1a73e8; color: #fff; }
+</style>
+</head>
+<body>
+<h1>QRコードを枠に入れてください</h1>
+<div id="reader"></div>
+<div id="message" role="status">カメラを準備しています…</div>
+<button id="retry" hidden>もう一度読み取る</button>
+<button id="close">フォームに戻る</button>
+<script src="html5-qrcode.min.js"></script>
+<script>
+// 施工報告フォーム（Google Apps Script）から開かれ、読み取った在庫管理番号だけをフォームに返す。
+// この画面は何も保存せず、フォーム以外のどこにも送信しない。
+
+// 番号を返してよい相手。Apps Script の画面が動くドメインだけに限る
+const FORM_ORIGIN = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/;
+const formOrigin = new URLSearchParams(location.hash.slice(1)).get("form") || "";
+
+const message = document.getElementById("message");
+const retry = document.getElementById("retry");
+let scanner = null;
+let done = false;
+let ackTimer = 0;
+
+function show(text, kind) {
+  message.textContent = text;
+  message.className = kind || "";
+}
+
+// QRコードの15文字目から10桁が在庫管理番号（フォーム側の決まりと同じ）
+function stockNumber(text) {
+  const part = text.substr(14, 10).trim();
+  return /^\d+$/.test(part) ? part : "";
+}
+
+function formIsOpen() {
+  return window.opener && !window.opener.closed && FORM_ORIGIN.test(formOrigin);
+}
+
+async function stop() {
+  if (scanner && scanner.isScanning) {
+    try { await scanner.stop(); } catch (e) { console.error(e); }
+  }
+}
+
+async function onRead(text) {
+  if (done) return;
+  const number = stockNumber(text);
+  if (!number) {
+    show("車両のQRコードではないようです。\n車両に貼ってあるQRコードを写してください。", "ng");
+    return;
+  }
+  done = true;
+  await stop();
+  show("読み取りました： " + parseInt(number, 10), "ok");
+  window.opener.postMessage({ type: "coating-qr", number: number }, formOrigin);
+  ackTimer = setTimeout(() => {
+    show("フォームに番号を渡せませんでした。\nフォームに戻り、「写真から読み取る」を使ってください。", "ng");
+    retry.hidden = false;
+  }, 3000);
+}
+
+// フォームが受け取ったことを確かめてから閉じる
+window.addEventListener("message", (event) => {
+  if (event.source !== window.opener || event.origin !== formOrigin) return;
+  if (!event.data || event.data.type !== "coating-qr-received") return;
+  clearTimeout(ackTimer);
+  setTimeout(() => {
+    window.close();
+    show("フォームに番号を入れました。\nフォームの画面に戻ってください。", "ok");
+  }, 500);
+});
+
+function cameraError(e) {
+  const text = String((e && e.name) || "") + " " + String(e);
+  if (/NotAllowed|Permission/i.test(text)) {
+    return "カメラの使用が許可されていません。\nブラウザの設定でこのページのカメラを「許可」にしてください。";
+  }
+  if (/NotFound|DevicesNotFound/i.test(text)) return "カメラが見つかりません。";
+  if (/NotReadable|TrackStart/i.test(text)) return "カメラを別のアプリが使っています。閉じてからもう一度お試しください。";
+  return "カメラを起動できませんでした。\nフォームに戻り、「写真から読み取る」を使ってください。";
+}
+
+async function start() {
+  done = false;
+  retry.hidden = true;
+  if (!formIsOpen()) {
+    show("この画面は、施工報告フォームのボタンから開いてください。\n開いてもこの表示になる場合は、フォームの「写真から読み取る」を使ってください。", "ng");
+    return;
+  }
+  show("カメラを準備しています…");
+  try {
+    scanner = scanner || new Html5Qrcode("reader", {
+      formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      verbose: false,
+    });
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: (w, h) => { const s = Math.max(50, Math.floor(Math.min(w, h) * 0.75)); return { width: s, height: s }; } },
+      onRead,
+      () => {}
+    );
+    if (!done) show("QRコードにかざすと自動で読み取ります");
+  } catch (e) {
+    console.error(e);
+    show(cameraError(e), "ng");
+    retry.hidden = false;
+  }
+}
+
+retry.addEventListener("click", start);
+document.getElementById("close").addEventListener("click", async () => {
+  await stop();
+  window.close();
+  show("この画面を閉じて、フォームの画面に戻ってください。");
+});
+start();
+</script>
+</body>
+</html>
