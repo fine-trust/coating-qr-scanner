@@ -73,6 +73,44 @@ async function readPhoto(file) {
   [
 `const result = await html5QrCode.scanFileV2(file, true);`,
 `const result = await readPhoto(file);`],
+  // 送信：保存の結果を確かめてから知らせる（バージョン28で追加）
+  [
+`  result2.innerHTML = number + "," + person + "," + coating + "," + option + "を送信しました。";
+`,
+`  const summary = number + "," + person + "," + coating + "," + option;
+  const controls = ["btn", "qr-live", "qr-file"].map((id) => document.getElementById(id));
+  const setSending = (sending) => controls.forEach((el) => { el.disabled = sending; });
+  setSending(true);
+  result2.textContent = summary + "を送信しています…";
+  const slowTimer = setTimeout(() => {
+    result2.textContent = "⚠ 保存できたか確認できていません（" + summary + "）。電波の良い場所でしばらく待ってください。変わらないときは、シートに記録があるか確認してから、フォームを開き直してください。";
+  }, 30000);
+
+  // 保存できたことを確かめてから、表示と入力欄を切り替える
+  const onSaved = () => {
+  clearTimeout(slowTimer);
+  setSending(false);
+  result2.textContent = summary + "を送信しました。";
+`],
+  [
+`  google.script.run
+    .withFailureHandler(function (error) {
+      console.log(\`"\${decodedText}"の保存に失敗しました: \${error}\`);
+    })
+`,
+`  };
+  google.script.run
+    .withSuccessHandler(onSaved)
+    .withFailureHandler(function (error) {
+      console.error("保存エラー:", error);
+      clearTimeout(slowTimer);
+      setSending(false);
+      // 通信が切れたときは保存できている場合もあるので、二重に記録しないよう確認を促す
+      result2.textContent = String(error).includes("NetworkError")
+        ? "⚠ 通信が切れたため、保存できたか確認できません（" + summary + "）。シートに記録がないことを確かめてから、もう一度送信してください。"
+        : "⚠ 保存できませんでした（" + summary + "）。入力した内容は残っています。もう一度送信してください。";
+    })
+`],
 ];
 
 function applyPatch(source) {

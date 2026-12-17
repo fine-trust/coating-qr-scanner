@@ -1,0 +1,22 @@
+// 送信処理のテスト：成功・保存エラー・通信断・応答なし
+const {chromium}=require('playwright-core');const fs=require('fs');const [,,,S]=process.argv;
+const mock=`<script>window.calls=[];(function(){function mk(){const o={withSuccessHandler(f){o.s=f;return o},withFailureHandler(f){o.f=f;return o},searchOrder(){o.s&&o.s('MENU')},onScan(...a){calls.push(a);window.last=o}};return o}window.google={script:{get run(){return mk()}}}})()</script>`;
+let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log((v?'OK ':'NG ')+n+' '+x)};
+(async()=>{const b=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});const p=await b.newPage({viewport:{width:390,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.clock.install();
+await p.route('**/*',r=>r.request().url().includes('unpkg')?r.fulfill({contentType:'text/javascript',body:fs.readFileSync(S+'/lib/238.js')}):r.fulfill({contentType:'text/html; charset=utf-8',body:mock+fs.readFileSync(S+'/form_new.html','utf8')}));
+await p.goto('http://t.test/');const msg=()=>p.innerText('#result2'),num=()=>p.innerText('#scanned-number'),dis=()=>p.evaluate(()=>['btn','qr-live','qr-file'].map(i=>document.getElementById(i).disabled).join());
+const fill=async()=>{await p.evaluate(()=>onScanSuccess(' '.repeat(14)+'2611000947',null));await p.selectOption('#person',{index:1});await p.selectOption('#coating',{index:2});await p.check('input[name=option]>>nth=0')};
+const kept=async()=>(await num()).includes('2611000947')&&await p.evaluate(()=>document.getElementById('coating').selectedIndex===2&&document.querySelector('input[name=option]').checked);
+await fill();await p.click('#btn');
+ok('保存が終わるまで「送信しました」と出さない',(await msg()).includes('送信しています')&&await kept());
+ok('送信中はボタンを押せない',await dis()==='true,true,true');await p.click('#btn',{force:true});ok('二度押ししても1回だけ送る',await p.evaluate(()=>calls.length)===1);
+await p.evaluate(()=>last.f('Exception: サービスエラー'));
+ok('保存エラーを知らせ、入力を残す',(await msg()).includes('保存できませんでした')&&await kept()&&await dis()==='false,false,false',await msg());await p.screenshot({path:S+'/shot_fail.png'});
+await p.click('#btn');await p.evaluate(()=>last.f('NetworkError: HTTP 0'));ok('通信断はシートの確認を促す',(await msg()).includes('シートに記録がないこと')&&await kept(),await msg());
+await p.click('#btn');await p.clock.fastForward(31000);ok('30秒応答なしの案内',(await msg()).includes('保存できたか確認できていません')&&await dis()==='true,true,true',await msg());
+await p.evaluate(()=>last.s());ok('遅れて成功したら切り替わる',(await msg()).endsWith('を送信しました。')&&(await num())==='',await msg());
+ok('成功後は入力が空になり、次を送れる',!(await kept())&&await dis()==='false,false,false'&&await p.evaluate(()=>CURRENT_TEXT===''));
+await p.clock.fastForward(60000);ok('成功後に警告が出ない',(await msg()).endsWith('を送信しました。'));
+await fill();await p.click('#btn');await p.evaluate(()=>last.s());ok('続けて送信できる',await p.evaluate(()=>calls.length)===4&&(await msg()).endsWith('を送信しました。'));
+ok('画面のエラーなし',errs.length===0,errs.join());console.log(bad?'失敗 '+bad+'件':'すべて成功');await b.close()})().catch(e=>{console.error(e);process.exit(1)});

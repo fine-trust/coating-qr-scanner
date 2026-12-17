@@ -22,5 +22,6 @@ https://developers.google.com/apps-script/guides/support/troubleshooting
 | `docs/` | 公開する画面。`html5-qrcode.min.js` は 2.3.8（Apache License 2.0） |
 | `form/patch.js` | フォーム（`index.html`、バージョン24）への修正内容 |
 | `test/e2e.js` | 擬似カメラを使ったテスト。実行には playwright-core・qrcode と、本番フォームから取り出したHTMLが必要 |
+| `test/send.js` | 送信処理のテスト（成功・保存エラー・通信断・応答なし）。必要なものは同じ |
 
 公開先のURLを変えるときは、`form/patch.js` の `SCANNER_URL` も変えてください。
